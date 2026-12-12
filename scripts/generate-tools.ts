@@ -9,12 +9,15 @@ interface OpenAPISpec {
 interface OperationObject {
   operationId: string;
   tags?: string[];
-  summary?: string;
-  description?: string;
+  summary?: string | null;
+  description?: string | null;
   parameters?: ParameterObject[];
   requestBody?: {
     content: {
-      "application/json": {
+      "application/json"?: {
+        schema: JsonSchema;
+      };
+      "multipart/form-data"?: {
         schema: JsonSchema;
       };
     };
@@ -71,10 +74,141 @@ function formatTitle(operationId: string): string {
     .join(" ");
 }
 
-function getZodSchema(op: OperationObject, method: string): string {
-  if (method === "post" && op.requestBody?.content?.["application/json"]?.schema) {
-    const schema = op.requestBody.content["application/json"].schema;
-    return jsonSchemaToZod(schema, { zodVersion: 3 });
+function getAllowedDiscriminatorValues(propSchema: unknown): string[] | null {
+  if (propSchema === null || typeof propSchema !== "object") return null;
+  const record = propSchema as Record<string, unknown>;
+  if (typeof record.const === "string" || typeof record.const === "number") {
+    return [String(record.const)];
+  }
+  if (Array.isArray(record.enum) && record.enum.length > 0) {
+    return record.enum.map((v) => String(v));
+  }
+  return null;
+}
+
+function isDisjointDiscriminatedOneOf(branches: unknown[]): boolean {
+  if (branches.length < 2) return false;
+  const branchObjects: Record<string, unknown>[] = [];
+  for (const branch of branches) {
+    if (branch === null || typeof branch !== "object" || Array.isArray(branch)) return false;
+    const obj = branch as Record<string, unknown>;
+    if (obj.type !== "object" || obj.properties === null || typeof obj.properties !== "object") {
+      return false;
+    }
+    branchObjects.push(obj);
+  }
+
+  const firstProps = Object.keys(branchObjects[0]!.properties as Record<string, unknown>);
+  for (const candidateKey of firstProps) {
+    const seen = new Set<string>();
+    let disjoint = true;
+
+    for (const branch of branchObjects) {
+      const props = branch.properties as Record<string, unknown>;
+      const required = Array.isArray(branch.required) ? branch.required : [];
+      if (!required.includes(candidateKey)) {
+        disjoint = false;
+        break;
+      }
+      const values = getAllowedDiscriminatorValues(props[candidateKey]);
+      if (!values) {
+        disjoint = false;
+        break;
+      }
+      for (const val of values) {
+        if (seen.has(val)) {
+          disjoint = false;
+          break;
+        }
+        seen.add(val);
+      }
+      if (!disjoint) break;
+    }
+
+    if (disjoint) return true;
+  }
+
+  return false;
+}
+
+// Dokploy emits discriminated unions as `{ type: "object", oneOf: [...] }`, which
+// json-schema-to-zod turns into `.superRefine(...)` closures that zodToJsonSchema
+// later drops from `tools/list`. When branches have disjoint discriminators,
+// `anyOf` is equivalent to `oneOf` and compiles to a serialisable `z.union([...])`.
+function normalizeSchemaForZod(schema: unknown): unknown {
+  if (schema === null || typeof schema !== "object") return schema;
+  if (Array.isArray(schema)) return schema.map(normalizeSchemaForZod);
+
+  const record = { ...(schema as Record<string, unknown>) };
+  if (Array.isArray(record.oneOf) && isDisjointDiscriminatedOneOf(record.oneOf)) {
+    record.anyOf = record.oneOf.map(normalizeSchemaForZod);
+    delete record.oneOf;
+    if (record.type === "object" && !record.properties) {
+      delete record.type;
+    }
+  }
+
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== "anyOf") {
+      record[key] = normalizeSchemaForZod(value);
+    }
+  }
+  return record;
+}
+
+function getRequestBodyContent(
+  op: OperationObject,
+  method: string,
+): {
+  schema?: JsonSchema;
+  binaryFields?: string[];
+} {
+  if (method !== "post") return {};
+  const jsonSchema = op.requestBody?.content?.["application/json"]?.schema;
+  if (jsonSchema) {
+    return { schema: jsonSchema };
+  }
+  const multipartSchema = op.requestBody?.content?.["multipart/form-data"]?.schema;
+  if (multipartSchema) {
+    const binaryFields: string[] = [];
+    if (
+      typeof multipartSchema === "object" &&
+      multipartSchema !== null &&
+      "properties" in multipartSchema &&
+      multipartSchema.properties &&
+      typeof multipartSchema.properties === "object"
+    ) {
+      for (const [propName, propVal] of Object.entries(multipartSchema.properties)) {
+        if (
+          propVal !== null &&
+          typeof propVal === "object" &&
+          (propVal as Record<string, unknown>).format === "binary"
+        ) {
+          binaryFields.push(propName);
+        }
+      }
+    }
+    return { schema: multipartSchema, binaryFields };
+  }
+  return {};
+}
+
+function getZodSchema(
+  op: OperationObject,
+  method: string,
+): {
+  zodSchema: string;
+  binaryFields?: string[];
+} {
+  const body = getRequestBodyContent(op, method);
+  if (body.schema) {
+    const normalized = normalizeSchemaForZod(body.schema) as JsonSchema;
+    return {
+      zodSchema: jsonSchemaToZod(normalized, { zodVersion: 3 }),
+      ...(body.binaryFields && body.binaryFields.length > 0
+        ? { binaryFields: body.binaryFields }
+        : {}),
+    };
   }
 
   if (op.parameters && op.parameters.length > 0) {
@@ -86,30 +220,34 @@ function getZodSchema(op: OperationObject, method: string): string {
         typeof param.schema === "object" && param.schema !== null
           ? { ...param.schema, ...(param.description ? { description: param.description } : {}) }
           : param.schema;
-      properties[param.name] = paramSchema;
+      properties[param.name] = normalizeSchemaForZod(paramSchema);
       if (param.required) {
         required.push(param.name);
       }
     }
 
-    return jsonSchemaToZod(
-      {
-        type: "object",
-        properties,
-        ...(required.length > 0 ? { required } : {}),
-      },
-      { zodVersion: 3 },
-    );
+    return {
+      zodSchema: jsonSchemaToZod(
+        {
+          type: "object",
+          properties,
+          ...(required.length > 0 ? { required } : {}),
+        },
+        { zodVersion: 3 },
+      ),
+    };
   }
 
-  return "z.object({})";
+  return { zodSchema: "z.object({})" };
 }
 
 interface JsonSchemaObject {
   type?: string;
+  format?: string;
   properties?: Record<string, JsonSchemaObject>;
   required?: string[];
   anyOf?: JsonSchemaObject[];
+  oneOf?: JsonSchemaObject[];
   enum?: string[];
   items?: JsonSchemaObject;
 }
@@ -127,10 +265,16 @@ function schemaTypeToString(schema: JsonSchemaObject): string {
     return schema.enum.map((v) => `"${v}"`).join(" | ");
   }
   if (schema.anyOf) {
-    return schema.anyOf.map((s) => s.type || "unknown").join(" | ");
+    return [...new Set(schema.anyOf.map((s) => s.type || "unknown"))].join(" | ");
+  }
+  if (schema.oneOf) {
+    return [...new Set(schema.oneOf.map((s) => s.type || "unknown"))].join(" | ");
   }
   if (schema.type === "array" && schema.items) {
     return `${schemaTypeToString(schema.items)}[]`;
+  }
+  if (schema.type === "string" && schema.format === "binary") {
+    return "string (base64)";
   }
   return schema.type || "unknown";
 }
@@ -138,8 +282,9 @@ function schemaTypeToString(schema: JsonSchemaObject): string {
 function extractParams(op: OperationObject, method: string): ToolMdEntry["params"] {
   const params: ToolMdEntry["params"] = [];
 
-  if (method === "post" && op.requestBody?.content?.["application/json"]?.schema) {
-    const schema = op.requestBody.content["application/json"].schema;
+  const body = getRequestBodyContent(op, method);
+  if (body.schema) {
+    const schema = body.schema;
     if (typeof schema === "object" && schema !== null && "properties" in schema) {
       const s = schema as JsonSchemaObject;
       const requiredSet = new Set(s.required || []);
@@ -259,13 +404,16 @@ function main() {
       }
 
       try {
-        const zodSchema = getZodSchema(op, method);
+        const { zodSchema, binaryFields } = getZodSchema(op, method);
         const description = (op.summary || op.description || `${method.toUpperCase()} ${path}`)
           .replace(/`/g, "'")
           .replace(/\\/g, "\\\\");
         const title = formatTitle(operationId);
         const annotations = deriveAnnotations(method, operationId);
         const tag = op.tags?.[0] || "unknown";
+        const binaryFieldsLine = binaryFields
+          ? `\n    binaryFields: ${JSON.stringify(binaryFields)},`
+          : "";
 
         tools.push(`  {
     name: ${JSON.stringify(operationId)},
@@ -273,7 +421,7 @@ function main() {
     tag: ${JSON.stringify(tag)},
     method: ${JSON.stringify(method.toUpperCase() as "GET" | "POST")},
     path: ${JSON.stringify(path)},
-    schema: ${zodSchema},
+    schema: ${zodSchema},${binaryFieldsLine}
     annotations: {
       title: ${JSON.stringify(title)},
       ...${annotations},

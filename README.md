@@ -4,7 +4,7 @@
 
 Dokploy MCP Server exposes **all Dokploy API endpoints** as tools consumable via the Model Context Protocol (MCP). It allows MCP-compatible clients (e.g., AI models, other applications) to interact with your Dokploy server programmatically.
 
-With **508 tools** across **49 categories**, this server provides complete coverage of the Dokploy API — from project and application management to databases, notifications, SSO, Docker, backups, and more.
+With **700 tools** across **64 categories**, this server provides complete coverage of the Dokploy API, from project and application management to databases, cloud servers, sandboxes, notifications, SSO, Docker, backups, and more.
 
 ## Getting Started
 
@@ -366,81 +366,94 @@ MCP_TRANSPORT=http npx -y @dokploy/mcp
 | `/sse` | GET | SSE stream initialization |
 | `/messages` | POST | Client message posting |
 
-## Available Tools (508)
+## Available Tools (700)
 
-This MCP server provides **508 tools** covering the entire Dokploy API, organized into **49 categories**:
+This MCP server provides **700 tools** covering the entire Dokploy API, organised into **64 categories** (see [TOOLS.md](TOOLS.md) for the complete parameter reference):
 
 ### Core Resources
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **Project** | 8 | Create, list, update, duplicate, search, and delete projects |
-| **Application** | 30 | Full application lifecycle — create, deploy, redeploy, start, stop, build types, git providers (GitHub, GitLab, Bitbucket, Gitea), environment, Traefik config |
-| **Compose** | 29 | Docker Compose management — create, deploy, templates, services, environment, isolated deployments |
-| **Domain** | 9 | Domain CRUD, DNS validation, Traefik.me generation |
+| **Project** | 13 | Create, list, update, duplicate, reassign, search, onboarding, and delete projects |
+| **Project Export / Import** | 3 | Encrypted project bundle export, preview, and import |
+| **Application** | 36 | Full application lifecycle, high availability, git providers, build types, environment, Traefik config |
+| **Compose** | 31 | Docker Compose management, templates, services, environment, isolated deployments |
+| **Domain** | 11 | Domain CRUD, DNS validation, restrictions, Traefik.me generation |
 | **Environment** | 7 | Multi-environment support per project |
-| **Deployment** | 8 | Deployment history, queue management, centralized view |
+| **Deployment** | 9 | Deployment history, queue management, centralised view |
+| **Overview** | 3 | Aggregated overview of services, backups, and domains |
 
 ### Databases
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **PostgreSQL** | 15 | Full lifecycle — create, deploy, start, stop, rebuild, passwords, external ports, environment |
-| **MySQL** | 15 | Full lifecycle — create, deploy, start, stop, rebuild, passwords, external ports, environment |
-| **MariaDB** | 15 | Full lifecycle — create, deploy, start, stop, rebuild, passwords, external ports, environment |
-| **MongoDB** | 15 | Full lifecycle — create, deploy, start, stop, rebuild, passwords, external ports, environment |
-| **Redis** | 15 | Full lifecycle — create, deploy, start, stop, rebuild, passwords, external ports, environment |
-| **LibSQL** | 13 | Full lifecycle — create, deploy, start, stop, rebuild, external ports, environment |
+| **PostgreSQL** | 16 | Full lifecycle, passwords, external ports, environment |
+| **MySQL** | 16 | Full lifecycle, passwords, external ports, environment |
+| **MariaDB** | 16 | Full lifecycle, passwords, external ports, environment |
+| **MongoDB** | 16 | Full lifecycle, passwords, external ports, environment |
+| **Redis** | 16 | Full lifecycle, passwords, external ports, environment |
+| **LibSQL** | 14 | Full lifecycle, external ports, environment |
 
 ### Infrastructure
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **Server** | 17 | Multi-server management, metrics, security, monitoring setup |
-| **Docker** | 9 | Container management — list, restart, remove, upload files, inspect config |
-| **Cluster / Swarm** | 8 | Swarm node management, container stats, cluster operations |
-| **Settings** | 51 | Server settings, Traefik config, Docker cleanup, GPU, monitoring, Redis, disk usage |
+| **Server** | 23 | Multi-server management, connection commands, setup logs, metrics, monitoring |
+| **Cloud Server** | 17 | Cloud VM plans, data centres, provisioning, power actions, upgrades, firewall rules |
+| **Server Security** | 12 | Fail2ban, exposed ports, SSH security settings, pending updates, active sessions |
+| **Docker** | 18 | Container management, restart, remove, file upload, config inspection |
+| **Docker Volume / Image / Disk** | 14 | Docker volumes (8), images (3), and disk usage / build cache pruning (3) |
+| **Network** | 9 | Docker network CRUD, inspection, sync, and import |
+| **Cluster / Swarm** | 8 | Cluster (4) and Swarm (4) node management, container stats |
+| **Settings** | 60 | Server settings, Traefik config, certificate conflicts, Docker cleanup, GPU, monitoring |
 | **Registry** | 7 | Docker registry management and testing |
+| **DNS Provider** | 11 | Automated DNS provider configuration and connection testing |
+| **Sandbox** | 11 | Ephemeral sandbox creation, command execution, file read/write, and lifecycle |
 
 ### Security & Auth
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **SSO** | 10 | Single sign-on providers, trusted origins |
-| **SSH Keys** | 7 | SSH key management — create, generate, list, update, remove |
+| **SSO & SCIM** | 14 | Single sign-on providers and trusted origins (11), SCIM provisioning (3) |
+| **Forward Auth** | 12 | Forward authentication domains, providers, allowlists, and server deployment |
+| **Vault Provider** | 7 | External secrets and vault provider integration |
+| **Sensitive Action** | 3 | Step-up password/TOTP verification for sensitive actions |
+| **SSH Keys** | 7 | SSH key management: create, generate, list, update, remove |
 | **Certificates** | 5 | SSL/TLS certificate management |
 | **Security** | 4 | Basic auth and security rules per application |
 | **Custom Roles** | 6 | Role-based access control with custom permissions |
-| **User** | 23 | User management, permissions, API keys, invitations, metrics |
-| **Organization** | 11 | Multi-org support, invitations, member roles |
+| **User** | 32 | User management, permissions, passkeys, API keys, sign-in requirements, account deletion |
+| **Organization** | 14 | Multi-org support, invitations, member roles, sign-in compliance |
+| **Ownership Transfer** | 7 | Organization/resource ownership transfer workflows |
 
 ### Operations
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **Backup** | 12 | Database backups — Postgres, MySQL, MariaDB, MongoDB, LibSQL, Compose, WebServer |
+| **Backup** | 14 | Database and web server backups, file listing, and download URLs |
 | **Volume Backups** | 6 | Volume-level backup scheduling and management |
 | **Destination** | 6 | S3-compatible backup destinations (AWS, Cloudflare R2, etc.) |
-| **Schedule** | 6 | Scheduled tasks — cron-based automation |
-| **Notification** | 41 | Multi-channel alerts — Slack, Discord, Telegram, Email, Teams, Gotify, Ntfy, Pushover, Lark, Mattermost, Resend, Custom webhooks |
+| **Schedule** | 6 | Scheduled tasks and cron-based automation |
+| **Notification** | 41 | Multi-channel alerts (Slack, Discord, Telegram, Email, Teams, Gotify, Ntfy, Pushover, Lark, Mattermost, Resend, Custom) |
+| **Telemetry Provider** | 11 | Log and metric shipping (Loki, Datadog, BetterStack, Elasticsearch, Splunk, CloudWatch, Prometheus, New Relic, InfluxDB) |
 | **Rollback** | 2 | Application rollback management |
 
 ### Other
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **AI** | 9 | AI-powered suggestions, model management |
-| **Git Providers** | 27 | GitHub, GitLab, Gitea, Bitbucket — branches, repos, connection testing |
+| **AI** | 13 | AI-powered suggestions, log analysis, custom providers, model management |
+| **Git Providers** | 32 | GitHub (6), GitLab (7), Gitea (8), Bitbucket (7), generic git providers (4) |
 | **Tag** | 8 | Project tagging and bulk assignment |
 | **Patch** | 12 | File patching system for applications |
-| **Mounts** | 6 | Volume and bind mount management |
+| **Mounts** | 7 | Volume, bind, and file mount management (including file content reading) |
 | **Port** | 4 | Port mapping configuration |
 | **Redirects** | 4 | URL redirect rules |
 | **Preview Deployments** | 4 | PR preview deployment management |
-| **Stripe** | 7 | Billing and subscription management |
+| **Stripe** | 9 | Billing, invoices, and subscription management |
 | **License Key** | 6 | Enterprise license management |
 | **Whitelabeling** | 4 | Custom branding for enterprise |
-| **Audit Log** | 1 | Activity audit trail |
+| **Audit Log** | 2 | Activity audit trail and export |
 | **Admin** | 1 | Admin-level monitoring setup |
 
 ### Tool Filtering
@@ -485,7 +498,7 @@ All tools include semantic annotations (`readOnlyHint`, `destructiveHint`, `idem
 
 Built with **@modelcontextprotocol/sdk**, **TypeScript**, and **Zod** for type-safe schema validation:
 
-- **508 Tools** covering the entire Dokploy API
+- **700 Tools** covering the entire Dokploy API
 - **Multiple Transports**: Stdio (default) and HTTP (Streamable HTTP + legacy SSE)
 - **Auto-generated Tools**: Tools are generated from the Dokploy OpenAPI spec via `pnpm generate:all`
 - **Tool Filtering**: Load only the categories you need via `DOKPLOY_ENABLED_TAGS`
