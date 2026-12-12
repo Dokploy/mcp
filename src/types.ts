@@ -15,5 +15,6 @@ export interface ToolDefinition {
   method: "GET" | "POST";
   path: string;
   schema: ZodObject<ZodRawShape>;
+  binaryFields?: string[];
   annotations?: ToolAnnotations;
 }
