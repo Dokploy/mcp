@@ -1,9 +1,9 @@
 # ----- Build Stage -----
-FROM node:lts-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+RUN npm install -g pnpm@10.33.0
 
 # Copy package and configuration
 COPY package.json pnpm-lock.yaml tsconfig.json .npmrc ./
@@ -15,11 +15,11 @@ COPY src ./src
 RUN pnpm install --frozen-lockfile && pnpm run build
 
 # ----- Production Stage -----
-FROM node:lts-alpine
+FROM node:22-alpine
 WORKDIR /app
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+RUN npm install -g pnpm@10.33.0
 
 # Copy built artifacts
 COPY --from=builder /app/build ./build
