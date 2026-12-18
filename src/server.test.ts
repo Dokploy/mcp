@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Mock apiClient before server.ts is imported — it calls getClientConfig() at
@@ -200,6 +201,55 @@ describe("MCP server tools/list", () => {
         `Tool "${tool.name}" exposes provider-incompatible patterns at: ${found.join(", ")}`,
       ).toHaveLength(0);
     }
+  });
+
+  it("every tool inputSchema is valid against the draft 2020-12 meta-schema", async () => {
+    const tools = await getToolList();
+    // Formats are annotations in draft 2020-12, so they are not checked here.
+    const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, validateFormats: false });
+
+    const invalid = tools.flatMap((tool) => {
+      try {
+        // Throws on meta-schema violations, unknown keywords and unresolved $refs.
+        ajv.compile(tool.inputSchema);
+        return [];
+      } catch (error) {
+        return [`${tool.name}: ${error instanceof Error ? error.message : String(error)}`];
+      }
+    });
+
+    expect(tools).toHaveLength(generatedTools.length);
+    expect(invalid).toEqual([]);
+  });
+
+  it("no tool inputSchema uses boolean exclusiveMinimum/exclusiveMaximum", async () => {
+    const tools = await getToolList();
+
+    function findBooleanBounds(obj: unknown, path: string): string[] {
+      if (obj === null || typeof obj !== "object") return [];
+      return Object.entries(obj).flatMap(([key, value]) => {
+        const currentPath = `${path}.${key}`;
+        const isBooleanBound =
+          (key === "exclusiveMinimum" || key === "exclusiveMaximum") && typeof value === "boolean";
+        return isBooleanBound ? [currentPath] : findBooleanBounds(value, currentPath);
+      });
+    }
+
+    expect(tools.flatMap((tool) => findBooleanBounds(tool.inputSchema, tool.name))).toEqual([]);
+  });
+
+  it.each([
+    "dnsProvider-createRecord",
+    "dnsProvider-updateRecord",
+  ])("%s exposes ttl with a numeric exclusiveMinimum", async (name) => {
+    const tools = await getToolList();
+    const tool = tools.find((candidate) => candidate.name === name);
+
+    expect(tool?.inputSchema.properties?.ttl).toEqual({
+      type: "integer",
+      exclusiveMinimum: 0,
+      maximum: Number.MAX_SAFE_INTEGER,
+    });
   });
 
   it("all tools have name, inputSchema with type=object", async () => {

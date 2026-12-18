@@ -142,7 +142,10 @@ function stripUnsupportedRegexPatterns(value: unknown): void {
 // See https://github.com/Dokploy/mcp/issues/32
 function toDraft2020_12JsonSchema(schema: ZodObject<ZodRawShape>): Record<string, unknown> {
   const result = zodToJsonSchema(schema, {
-    target: "jsonSchema2019-09",
+    // Only this target emits numeric exclusiveMinimum/exclusiveMaximum; the
+    // others emit draft-04 booleans, which draft 2020-12 rejects. $schema is
+    // overwritten below.
+    target: "jsonSchema7",
     strictUnions: true,
   }) as Record<string, unknown>;
 

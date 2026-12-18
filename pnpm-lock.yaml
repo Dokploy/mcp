@@ -33,6 +33,9 @@ importers:
       '@types/node':
         specifier: ^22.15.21
         version: 22.19.15
+      ajv:
+        specifier: ^8.18.0
+        version: 8.18.0
       json-schema-to-zod:
         specifier: ^2.8.1
         version: 2.8.1
