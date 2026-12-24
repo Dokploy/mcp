@@ -314,6 +314,7 @@ The configuration on Windows is slightly different compared to Linux or macOS. U
 | `DOKPLOY_TIMEOUT` | No | Request timeout in milliseconds (default: `30000`) |
 | `DOKPLOY_RETRY_ATTEMPTS` | No | Number of retry attempts (default: `3`) |
 | `DOKPLOY_RETRY_DELAY` | No | Delay between retries in milliseconds (default: `1000`) |
+| `MCP_SESSION_IDLE_TIMEOUT` | No | HTTP mode only: milliseconds a Streamable HTTP session can be idle before it is closed (default: `1800000`, 30 minutes) |
 | `DOKPLOY_REDACT_ENV` | No | Redacts secret-bearing fields (env vars, compose files, passwords, tokens, keys) from API responses before they reach the MCP client (default: `true`). Set to `false` only if you explicitly need raw secret values in LLM context. |
 | `DOKPLOY_REDACT_FIELDS` | No | Comma-separated list of response field names to redact when `DOKPLOY_REDACT_ENV=true`. Matched case-insensitively at any nesting depth. Defaults to: `env`, `buildArgs`, `composeFile`, `dockerCompose`, `environment`, `buildSecrets`, `previewBuildSecrets`, `password`, `currentPassword`, `appPassword`, `databasePassword`, `databaseRootPassword`, `redisPassword`, `mariadbPassword`, `mongoPassword`, `mysqlPassword`, `postgresPassword`, `registryPassword`, `token`, `accessToken`, `appToken`, `apiToken`, `botToken`, `refreshToken`, `secret`, `clientSecret`, `apiKey`, `secretAccessKey`, `accessKey`, `licenseKey`, `userKey`, `privateKey`, `privateKeyPass`, `encPrivateKey`, `encPrivateKeyPass`, `sshKey`, `sshPrivateKey`, `customGitSSHKey`, `dockerAuth`. |
 
@@ -358,6 +359,8 @@ MCP_TRANSPORT=http npx -y @dokploy/mcp
 | `/mcp` | GET | Server-to-client notifications (SSE) |
 | `/mcp` | DELETE | Session termination |
 | `/health` | GET | Health check |
+
+Sessions with no open request or notification stream are closed after `MCP_SESSION_IDLE_TIMEOUT`. Requests with an unknown or closed session ID get a `404`, which tells the client to start a new session.
 
 **Legacy SSE Endpoints (Backwards Compatibility):**
 

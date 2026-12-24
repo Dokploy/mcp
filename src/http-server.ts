@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { randomUUID } from "node:crypto";
+import type { ServerResponse } from "node:http";
+import { finished } from "node:stream";
 import type { HttpBindings } from "@hono/node-server";
 import { serve } from "@hono/node-server";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
@@ -11,6 +13,9 @@ import { createServer } from "./server.js";
 import { createLogger } from "./utils/logger.js";
 
 const PORT = 3000;
+const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+// setTimeout fires immediately for delays above this value.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const logger = createLogger("MCP-HTTP-Server");
 
 const jsonrpcError = (code: number, message: string) => ({
@@ -27,13 +32,51 @@ function neverResolve(): Promise<never> {
   return new Promise(() => {});
 }
 
-export async function main() {
+interface StreamableSession {
+  transport: StreamableHTTPServerTransport;
+  openResponses: number;
+  idleTimer?: NodeJS.Timeout;
+}
+
+export function parseSessionIdleTimeout(value: string | undefined): number {
+  if (!value?.trim()) return DEFAULT_SESSION_IDLE_TIMEOUT_MS;
+
+  const timeout = Number(value);
+  if (Number.isInteger(timeout) && timeout > 0 && timeout <= MAX_TIMEOUT_MS) return timeout;
+
+  logger.warn("Invalid MCP_SESSION_IDLE_TIMEOUT, using the default", {
+    value,
+    default: DEFAULT_SESSION_IDLE_TIMEOUT_MS,
+  });
+  return DEFAULT_SESSION_IDLE_TIMEOUT_MS;
+}
+
+export function createApp(sessionIdleTimeout = DEFAULT_SESSION_IDLE_TIMEOUT_MS) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
   const transports = {
-    streamable: {} as Record<string, StreamableHTTPServerTransport>,
+    streamable: new Map<string, StreamableSession>(),
     sse: {} as Record<string, SSEServerTransport>,
   };
+
+  // Clients often disappear without sending DELETE, so a session is closed once
+  // it has had no open response (including the GET stream) for the idle timeout.
+  function keepAliveWhileOpen(session: StreamableSession, outgoing: ServerResponse) {
+    clearTimeout(session.idleTimer);
+    session.openResponses++;
+
+    finished(outgoing, () => {
+      session.openResponses--;
+      const { sessionId } = session.transport;
+      if (session.openResponses > 0 || !sessionId || !transports.streamable.has(sessionId)) return;
+
+      session.idleTimer = setTimeout(() => {
+        logger.info("Closing idle MCP session", { sessionId });
+        void session.transport.close();
+      }, sessionIdleTimeout);
+      session.idleTimer.unref();
+    });
+  }
 
   // Health check
   app.get("/health", (c) => c.json({ status: "ok", timestamp: new Date().toISOString() }));
@@ -43,24 +86,29 @@ export async function main() {
     const { incoming, outgoing } = c.env;
     try {
       const sessionId = c.req.header("mcp-session-id");
-      let transport: StreamableHTTPServerTransport;
+      let session: StreamableSession;
       const body = await c.req.json();
 
-      if (sessionId && transports.streamable[sessionId]) {
-        transport = transports.streamable[sessionId];
-      } else if (!sessionId && isInitializeRequest(body)) {
-        transport = new StreamableHTTPServerTransport({
+      if (sessionId) {
+        const existing = transports.streamable.get(sessionId);
+        if (!existing) return c.json(jsonrpcError(-32001, "Session not found"), 404);
+        session = existing;
+      } else if (isInitializeRequest(body)) {
+        const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sid) => {
-            transports.streamable[sid] = transport;
+            transports.streamable.set(sid, session);
             logger.info("New MCP session initialized", { sessionId: sid });
           },
         });
 
+        session = { transport, openResponses: 0 };
+
         transport.onclose = () => {
+          clearTimeout(session.idleTimer);
           if (transport.sessionId) {
             logger.info("MCP session closed", { sessionId: transport.sessionId });
-            delete transports.streamable[transport.sessionId];
+            transports.streamable.delete(transport.sessionId);
           }
         };
 
@@ -78,7 +126,8 @@ export async function main() {
         );
       }
 
-      await transport.handleRequest(incoming, outgoing, body);
+      keepAliveWhileOpen(session, outgoing);
+      await session.transport.handleRequest(incoming, outgoing, body);
       return neverResolve();
     } catch (error) {
       logger.error("Error handling HTTP request", {
@@ -93,13 +142,18 @@ export async function main() {
     const { incoming, outgoing } = c.env;
     const sessionId = c.req.header("mcp-session-id");
 
-    if (!sessionId || !transports.streamable[sessionId]) {
-      return c.json(jsonrpcError(-32000, "Invalid or missing session ID"), 400);
+    if (!sessionId) {
+      return c.json(jsonrpcError(-32000, "Missing session ID"), 400);
+    }
+
+    const session = transports.streamable.get(sessionId);
+    if (!session) {
+      return c.json(jsonrpcError(-32001, "Session not found"), 404);
     }
 
     try {
-      const transport = transports.streamable[sessionId];
-      await transport.handleRequest(incoming, outgoing);
+      keepAliveWhileOpen(session, outgoing);
+      await session.transport.handleRequest(incoming, outgoing);
       return neverResolve();
     } catch (error) {
       logger.error("Error handling GET request", {
@@ -114,18 +168,18 @@ export async function main() {
     const { incoming, outgoing } = c.env;
     const sessionId = c.req.header("mcp-session-id");
 
-    if (!sessionId || !transports.streamable[sessionId]) {
-      return c.json(jsonrpcError(-32000, "Invalid or missing session ID"), 400);
+    if (!sessionId) {
+      return c.json(jsonrpcError(-32000, "Missing session ID"), 400);
+    }
+
+    const session = transports.streamable.get(sessionId);
+    if (!session) {
+      return c.json(jsonrpcError(-32001, "Session not found"), 404);
     }
 
     try {
-      const transport = transports.streamable[sessionId];
-      await transport.handleRequest(incoming, outgoing);
-
-      if (transports.streamable[sessionId]) {
-        logger.info("MCP session terminated", { sessionId });
-        delete transports.streamable[sessionId];
-      }
+      keepAliveWhileOpen(session, outgoing);
+      await session.transport.handleRequest(incoming, outgoing);
       return neverResolve();
     } catch (error) {
       logger.error("Error handling DELETE request", {
@@ -183,6 +237,12 @@ export async function main() {
       return c.json(jsonrpcError(-32603, "Internal server error"), 500);
     }
   });
+
+  return app;
+}
+
+export async function main() {
+  const app = createApp(parseSessionIdleTimeout(process.env.MCP_SESSION_IDLE_TIMEOUT));
 
   serve({ fetch: app.fetch, port: PORT }, () => {
     logger.info("MCP Dokploy server started", {
