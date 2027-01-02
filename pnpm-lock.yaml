@@ -45,6 +45,9 @@ importers:
       vitest:
         specifier: ^4.1.6
         version: 4.1.6(@types/node@22.19.15)(vite@8.0.12(@types/node@22.19.15)(esbuild@0.27.7)(tsx@4.21.0))
+      vitest-mcp-conformance:
+        specifier: ^0.1.1
+        version: 0.1.1(vitest@4.1.6(@types/node@22.19.15)(vite@8.0.12(@types/node@22.19.15)(esbuild@0.27.7)(tsx@4.21.0)))
 
 packages:
 
@@ -478,6 +481,11 @@ packages:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
     engines: {node: '>=18'}
 
+  ci-report-kit@0.1.2:
+    resolution: {integrity: sha512-AuAtGg6qcLE9kpU/15Usei/AeEEkhsqNMMWuth5diPxrqNpa8RAW2dvlSb1gw9Pk9fId0+9mpwPsdwTSKC5aTA==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
+
   combined-stream@1.0.8:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
@@ -659,6 +667,11 @@ packages:
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
+
+  har-kit@0.1.2:
+    resolution: {integrity: sha512-AH6OrZ0hwo85EMmpPcukKh1qZsCoPdC6k8OZwB99pfAVQn9CyQC8dlGViwktKC8iK9i5MU+czwtRL05LaDqvvg==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
 
   has-symbols@1.1.0:
     resolution: {integrity: sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==}
@@ -1052,6 +1065,16 @@ packages:
       tsx:
         optional: true
       yaml:
+        optional: true
+
+  vitest-mcp-conformance@0.1.1:
+    resolution: {integrity: sha512-X37wkQ7S0x8OaMdU0Ya/6O9ZV6G5XFzMsoo1URqkGD9eg0c2UneLqPPwIop1KcFMLgj/ogah0D7SufrbWD1AxQ==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
+    peerDependencies:
+      vitest: '>=1.0.0'
+    peerDependenciesMeta:
+      vitest:
         optional: true
 
   vitest@4.1.6:
@@ -1452,6 +1475,8 @@ snapshots:
 
   chai@6.2.2: {}
 
+  ci-report-kit@0.1.2: {}
+
   combined-stream@1.0.8:
     dependencies:
       delayed-stream: 1.0.0
@@ -1658,6 +1683,8 @@ snapshots:
       resolve-pkg-maps: 1.0.0
 
   gopd@1.2.0: {}
+
+  har-kit@0.1.2: {}
 
   has-symbols@1.1.0: {}
 
@@ -1989,6 +2016,13 @@ snapshots:
       esbuild: 0.27.7
       fsevents: 2.3.3
       tsx: 4.21.0
+
+  vitest-mcp-conformance@0.1.1(vitest@4.1.6(@types/node@22.19.15)(vite@8.0.12(@types/node@22.19.15)(esbuild@0.27.7)(tsx@4.21.0))):
+    dependencies:
+      ci-report-kit: 0.1.2
+      har-kit: 0.1.2
+    optionalDependencies:
+      vitest: 4.1.6(@types/node@22.19.15)(vite@8.0.12(@types/node@22.19.15)(esbuild@0.27.7)(tsx@4.21.0))
 
   vitest@4.1.6(@types/node@22.19.15)(vite@8.0.12(@types/node@22.19.15)(esbuild@0.27.7)(tsx@4.21.0)):
     dependencies:

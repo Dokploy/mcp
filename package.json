@@ -59,6 +59,7 @@
     "json-schema-to-zod": "^2.8.1",
     "tsx": "^4.21.0",
     "typescript": "^5.8.3",
-    "vitest": "^4.1.6"
+    "vitest": "^4.1.6",
+    "vitest-mcp-conformance": "^0.1.1"
   }
 }
